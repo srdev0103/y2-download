@@ -4,8 +4,13 @@ rem installed) an installer "dist\Y2-Downloader-Setup.exe". Run on Windows 10/11
 setlocal
 cd /d "%~dp0\.."
 
+rem PYTHON may name the interpreter to use; otherwise the py launcher or python on PATH.
 if not exist .venv (
-  py -3 -m venv .venv 2>nul || python -m venv .venv || goto :fail
+  if defined PYTHON (
+    "%PYTHON%" -m venv .venv || goto :fail
+  ) else (
+    py -3 -m venv .venv 2>nul || python -m venv .venv || goto :fail
+  )
 )
 .venv\Scripts\python -m pip install --quiet --upgrade pip || goto :fail
 .venv\Scripts\python -m pip install --quiet --upgrade -r requirements-build.txt || goto :fail

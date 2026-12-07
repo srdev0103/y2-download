@@ -5,11 +5,18 @@ name: Build apps
 
 on:
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: Which apps to build
+        type: choice
+        options: [all, windows, mac]
+        default: all
   push:
     tags: ['v*']
 
 jobs:
   mac:
+    if: github.event_name != 'workflow_dispatch' || inputs.platforms != 'windows'
     strategy:
       matrix:
         include:
@@ -32,6 +39,7 @@ jobs:
           path: dist/*.dmg
 
   windows:
+    if: github.event_name != 'workflow_dispatch' || inputs.platforms != 'mac'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -40,6 +48,31 @@ jobs:
           python-version: '3.13'
       - run: scripts\build_windows.bat
         shell: cmd
+        env:
+          PYTHON: python
+
+      # Both tests report problems without failing the build: YouTube often blocks
+      # GitHub's data-centre addresses, which says nothing about the app itself.
+      - name: Test the app (helpers, search, formats, MP3 download)
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath "dist\Y2 Downloader\Y2 Downloader.exe" -ArgumentList "--check" -Wait -PassThru
+          Get-Content "$env:APPDATA\Y2 Downloader\check.txt"
+          exit $app.ExitCode
+      - name: Test the window opens and the interface connects
+        continue-on-error: true
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath "dist\Y2 Downloader\Y2 Downloader.exe" -PassThru
+          Start-Sleep -Seconds 25
+          Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+          $log = Get-Content "$env:APPDATA\Y2 Downloader\app.log" -Raw
+          Write-Output $log
+          if ($log -notmatch 'Window ready') { Write-Output 'The interface did not connect.'; exit 1 }
+
       - uses: actions/upload-artifact@v7
         with:
           name: Y2-Downloader-windows
