@@ -1,0 +1,4 @@
+# What the app needs to run (also enough to run it from source: python app/main.py)
+yt-dlp[default,deno]   # download engine + the JavaScript runtime YouTube now requires
+pywebview>=6           # native window that shows the web UI
+imageio-ffmpeg         # ffmpeg binary for merging video/audio and making MP3s

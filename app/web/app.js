@@ -1,0 +1,504 @@
+'use strict';
+
+/* Y2 Downloader UI. Talks to Python through window.pywebview.api (see app/api.py). */
+
+const $ = (selector) => document.querySelector(selector);
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+const ICONS = {
+  download: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m6.5 10 5.5 5.5 5.5-5.5"/><path d="M5 20h14"/></svg>',
+  check: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17 19 7"/></svg>',
+  close: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  play: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.2-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
+  folder: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  retry: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 9"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15"/><path d="M4 20v-5h5"/></svg>',
+};
+
+const state = {
+  results: null, // { title, items } from a search or playlist
+  video: null,   // the video whose formats are shown
+  tab: 'video',
+  busy: false,
+  tasks: new Map(),
+};
+const earlyUpdates = new Map(); // progress that arrives before api.download() returns
+let api = null;
+let requestSeq = 0;
+
+/* ---------- formatting ---------- */
+
+function fmtDuration(seconds) {
+  if (seconds == null || !isFinite(seconds)) return '';
+  const total = Math.round(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+
+function fmtBytes(bytes) {
+  if (!bytes) return '';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let value = bytes;
+  let i = 0;
+  while (value >= 1024 && i < units.length - 1) { value /= 1024; i++; }
+  return `${value.toFixed(value >= 100 || i === 0 ? 0 : 1)} ${units[i]}`;
+}
+
+function fmtViews(n) {
+  if (n == null) return '';
+  return `${new Intl.NumberFormat('en', { notation: 'compact' }).format(n)} views`;
+}
+
+function fmtEta(seconds) {
+  if (seconds == null || !isFinite(seconds)) return '';
+  const s = Math.max(0, Math.round(seconds));
+  return `${s < 60 ? `${s}s` : fmtDuration(s)} left`;
+}
+
+const joinDot = (...parts) => parts.filter(Boolean).join(' · ');
+const looksLikeUrl = (text) => /^(https?:\/\/\S+|([\w-]+\.)+[a-z]{2,}\/\S*)$/i.test(text);
+
+/* ---------- small UI helpers ---------- */
+
+function show(viewId) {
+  for (const id of ['viewEmpty', 'viewResults', 'viewVideo']) $(`#${id}`).hidden = id !== viewId;
+  $('#content').scrollTop = 0;
+}
+
+function showCurrent() {
+  if (state.video) show('viewVideo');
+  else if (state.results) show('viewResults');
+  else show('viewEmpty');
+}
+
+function notice(message, kind = 'error') {
+  const box = $('#notice');
+  box.textContent = message || '';
+  box.className = `notice ${kind}`;
+  box.hidden = !message;
+}
+
+function setBusy(busy) {
+  state.busy = busy;
+  $('#startBtn').disabled = busy;
+  $('#startBtn').classList.toggle('is-loading', busy);
+}
+
+function thumb(src, badge) {
+  const box = el('div', 'thumb');
+  if (src) {
+    const img = new Image();
+    img.alt = '';
+    img.referrerPolicy = 'no-referrer';
+    img.onerror = () => img.remove();
+    img.src = src;
+    box.append(img);
+  }
+  if (badge) box.append(el('span', 'badge', badge));
+  return box;
+}
+
+function iconButton(icon, title, onClick) {
+  const button = el('button', 'icon-btn');
+  button.type = 'button';
+  button.title = title;
+  button.innerHTML = ICONS[icon];
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+/* ---------- Start: search or open a link ---------- */
+
+async function onStart(event) {
+  event.preventDefault();
+  const text = $('#query').value.trim();
+  if (!text) { $('#query').focus(); return; }
+  if (state.busy) return;
+
+  const seq = ++requestSeq;
+  notice('');
+  setBusy(true);
+  if (looksLikeUrl(text)) renderVideoLoading(null);
+  else renderResultsLoading(text);
+
+  const res = await api.start(text);
+  if (seq !== requestSeq) return;
+  setBusy(false);
+  if (!res.ok) { notice(res.error); showCurrent(); return; }
+
+  if (res.kind === 'list') {
+    state.results = { title: res.title, items: res.items };
+    state.video = null;
+    renderResults();
+  } else {
+    state.results = null;
+    renderVideo(res.video);
+  }
+}
+
+function renderResultsLoading(text) {
+  $('#resultsTitle').textContent = `Searching for “${text}”…`;
+  const list = $('#resultsList');
+  list.replaceChildren();
+  for (let i = 0; i < 5; i++) {
+    const row = el('li', 'result');
+    const box = el('div', 'thumb skeleton');
+    box.style.width = '160px';
+    const info = el('div', 'info');
+    const line1 = el('div', 'skeleton sk-line'); line1.style.width = '70%';
+    const line2 = el('div', 'skeleton sk-line'); line2.style.width = '40%';
+    info.append(line1, line2);
+    row.append(box, info);
+    list.append(row);
+  }
+  show('viewResults');
+}
+
+function renderResults() {
+  const { title, items } = state.results;
+  $('#resultsTitle').textContent = title;
+  const list = $('#resultsList');
+  list.replaceChildren();
+  if (!items.length) list.append(el('li', 'empty-row', 'No results. Try different words.'));
+
+  for (const item of items) {
+    const row = el('li', 'result');
+    row.tabIndex = 0;
+    const info = el('div', 'info');
+    info.append(el('div', 'title', item.title));
+    info.append(el('div', 'sub', joinDot(item.channel, fmtViews(item.views))));
+    const select = el('button', 'btn btn-soft', 'Select');
+    select.type = 'button';
+    row.append(thumb(item.thumbnail, item.live ? 'LIVE' : fmtDuration(item.duration)), info, select);
+    row.addEventListener('click', () => openVideo(item));
+    row.addEventListener('keydown', (e) => { if (e.key === 'Enter') openVideo(item); });
+    list.append(row);
+  }
+  show('viewResults');
+}
+
+/* ---------- one video and its formats ---------- */
+
+async function openVideo(item) {
+  if (state.busy) return;
+  const seq = ++requestSeq;
+  notice('');
+  setBusy(true);
+  renderVideoLoading(item);
+
+  const res = await api.get_video(item.url);
+  if (seq !== requestSeq) return;
+  setBusy(false);
+  if (!res.ok) { notice(res.error); state.video = null; showCurrent(); return; }
+  renderVideo(res.video);
+}
+
+function renderVideoLoading(item) {
+  $('#backBtn').hidden = !state.results;
+  const card = $('#videoCard');
+  card.replaceChildren();
+  const meta = el('div', 'meta');
+  meta.style.flex = '1';
+  if (item) {
+    card.append(thumb(item.thumbnail, fmtDuration(item.duration)));
+    meta.append(el('h2', null, item.title), el('p', 'sub', 'Getting formats…'));
+  } else {
+    card.append(el('div', 'thumb skeleton'));
+    const line1 = el('div', 'skeleton sk-line'); line1.style.width = '75%';
+    const line2 = el('div', 'skeleton sk-line'); line2.style.width = '35%';
+    meta.append(line1, line2);
+  }
+  card.append(meta);
+
+  const rows = $('#formatRows');
+  rows.replaceChildren();
+  for (let i = 0; i < 4; i++) {
+    const tr = el('tr');
+    for (const width of ['60px', '40px', '70px', '100px']) {
+      const td = el('td');
+      const bar = el('div', 'skeleton sk-line');
+      bar.style.width = width;
+      if (width === '100px') bar.style.marginLeft = 'auto';
+      td.append(bar);
+      tr.append(td);
+    }
+    rows.append(tr);
+  }
+  show('viewVideo');
+}
+
+function renderVideo(video) {
+  state.video = video;
+  $('#backBtn').hidden = !state.results;
+  const card = $('#videoCard');
+  card.replaceChildren();
+  const meta = el('div', 'meta');
+  meta.append(el('h2', null, video.title));
+  meta.append(el('p', 'sub', joinDot(video.channel, fmtViews(video.views))));
+  card.append(thumb(video.thumbnail, fmtDuration(video.duration)), meta);
+  renderFormats();
+  show('viewVideo');
+}
+
+function renderFormats() {
+  for (const tab of document.querySelectorAll('.tab')) {
+    tab.classList.toggle('active', tab.dataset.tab === state.tab);
+  }
+  const rows = $('#formatRows');
+  rows.replaceChildren();
+  const options = (state.video && state.video[state.tab]) || [];
+  if (!options.length) {
+    const tr = el('tr');
+    const td = el('td', 'empty-row', 'No formats of this kind for this video.');
+    td.colSpan = 4;
+    tr.append(td);
+    rows.append(tr);
+    return;
+  }
+
+  for (const option of options) {
+    const quality = el('td', 'q');
+    quality.append(el('span', null, option.label));
+    if (option.fps) quality.append(el('span', 'fps', `${option.fps}fps`));
+    if (option.tag) quality.append(el('span', 'tag', option.tag));
+
+    const format = el('td', null, option.ext);
+    if (option.codec_note) {
+      const codec = el('span', 'codec', option.codec_note);
+      codec.title = 'Plays in VLC and modern browsers; some built-in players may not support it.';
+      format.append(codec);
+    }
+
+    const size = el('td', 'size', option.size ? `≈ ${fmtBytes(option.size)}` : '—');
+
+    const action = el('td');
+    const button = el('button', 'btn btn-primary btn-sm');
+    button.type = 'button';
+    button.innerHTML = `${ICONS.download}<span>Download</span>`;
+    button.addEventListener('click', () => startDownload(option, button));
+    action.append(button);
+
+    const tr = el('tr');
+    tr.append(quality, format, size, action);
+    rows.append(tr);
+  }
+}
+
+/* ---------- downloads ---------- */
+
+async function startDownload(option, button) {
+  const video = state.video;
+  if (!video) return;
+  button.disabled = true;
+  const res = await api.download(video.url, option);
+  button.disabled = false;
+  if (!res.ok) { notice(res.error); return; }
+
+  const task = {
+    id: res.id,
+    url: video.url,
+    title: video.title,
+    thumbnail: video.thumbnail,
+    option,
+    label: joinDot(option.label, option.ext),
+    status: 'queued',
+    ...earlyUpdates.get(res.id),
+  };
+  earlyUpdates.delete(res.id);
+  state.tasks.set(task.id, task);
+  renderTask(task);
+
+  button.classList.add('added');
+  button.innerHTML = `${ICONS.check}<span>Added</span>`;
+  setTimeout(() => {
+    button.classList.remove('added');
+    button.innerHTML = `${ICONS.download}<span>Download</span>`;
+  }, 1400);
+}
+
+function onTask(update) {
+  const task = state.tasks.get(update.id);
+  if (!task) {
+    earlyUpdates.set(update.id, { ...earlyUpdates.get(update.id), ...update });
+    return;
+  }
+  Object.assign(task, update);
+  renderTask(task);
+}
+
+const ACTIVE = new Set(['queued', 'starting', 'downloading', 'processing']);
+
+function statusText(task) {
+  switch (task.status) {
+    case 'queued': return 'Waiting…';
+    case 'starting': return 'Starting…';
+    case 'downloading':
+      return joinDot(
+        task.percent != null ? `${Math.floor(task.percent)}%` : fmtBytes(task.downloaded),
+        task.speed ? `${fmtBytes(task.speed)}/s` : '',
+        fmtEta(task.eta),
+      ) || 'Downloading…';
+    case 'processing': return task.stage || 'Finishing…';
+    case 'done': return 'Done';
+    case 'cancelled': return 'Cancelled';
+    case 'error': return task.error || 'Failed';
+    default: return '';
+  }
+}
+
+function renderTask(task) {
+  let row = document.querySelector(`.dl[data-id="${task.id}"]`);
+  if (!row) {
+    row = el('li', 'dl');
+    row.dataset.id = task.id;
+    const body = el('div', 'body');
+    const line = el('div', 'row');
+    line.append(el('span', 'label', task.label), el('span', 'state'));
+    const bar = el('div', 'bar');
+    bar.append(el('i'));
+    body.append(el('div', 'name', task.title), line, bar);
+    row.append(thumb(task.thumbnail), body, el('div', 'actions'));
+    $('#downloadList').prepend(row);
+    $('#downloads').hidden = false;
+  }
+
+  const indeterminate = ['queued', 'starting', 'processing'].includes(task.status)
+    || (task.status === 'downloading' && task.percent == null);
+  row.className = `dl ${task.status}${indeterminate ? ' indeterminate' : ''}`;
+  row.querySelector('.state').textContent = statusText(task);
+  row.querySelector('.state').title = task.status === 'done' ? task.path || '' : '';
+  if (task.status === 'downloading' && task.percent != null) {
+    row.querySelector('.bar i').style.width = `${task.percent}%`;
+  }
+
+  // Rebuild the buttons only when the kind of state changes, so hovering keeps working.
+  const kind = ACTIVE.has(task.status) ? 'active' : task.status;
+  const actions = row.querySelector('.actions');
+  if (actions.dataset.kind === kind) return;
+  actions.dataset.kind = kind;
+  actions.replaceChildren();
+  if (kind === 'active') {
+    actions.append(iconButton('close', 'Cancel', () => api.cancel(task.id)));
+  } else if (kind === 'done') {
+    actions.append(
+      iconButton('play', 'Open file', () => openPath(api.open_file, task.path)),
+      iconButton('folder', 'Show in folder', () => openPath(api.show_in_folder, task.path)),
+    );
+  } else {
+    actions.append(
+      iconButton('retry', 'Try again', () => retry(task)),
+      iconButton('close', 'Remove', () => removeTask(task.id)),
+    );
+  }
+}
+
+async function openPath(method, path) {
+  const res = await method(path);
+  if (!res.ok) notice(res.error);
+}
+
+async function retry(task) {
+  const res = await api.download(task.url, task.option);
+  if (!res.ok) { notice(res.error); return; }
+  removeTask(task.id);
+  const fresh = { ...task, id: res.id, status: 'queued', percent: null, error: null, ...earlyUpdates.get(res.id) };
+  earlyUpdates.delete(res.id);
+  state.tasks.set(fresh.id, fresh);
+  renderTask(fresh);
+}
+
+function removeTask(id) {
+  state.tasks.delete(id);
+  const row = document.querySelector(`.dl[data-id="${id}"]`);
+  if (row) row.remove();
+  $('#downloads').hidden = state.tasks.size === 0;
+}
+
+function clearFinished() {
+  for (const task of [...state.tasks.values()]) {
+    if (!ACTIVE.has(task.status)) removeTask(task.id);
+  }
+}
+
+/* ---------- folder & engine ---------- */
+
+function setFolder(path) {
+  const name = path.split(/[\\/]/).filter(Boolean).pop() || path;
+  $('#folderLabel').textContent = name;
+  $('#folderBtn').title = `Saving to ${path}\nClick to change`;
+}
+
+async function chooseFolder() {
+  const res = await api.choose_folder();
+  if (res.ok) setFolder(res.folder);
+  else notice(res.error);
+}
+
+async function updateEngine() {
+  const button = $('#updateBtn');
+  button.disabled = true;
+  button.textContent = 'Checking…';
+  const res = await api.update_engine();
+  button.disabled = false;
+  button.textContent = 'Update engine';
+  if (!res.ok) { notice(res.error); return; }
+  if (res.updated) {
+    notice(`Engine updated to ${res.version}. Restart the app to start using it.`, 'info');
+    $('#engineInfo').textContent = `Engine ${res.version} ready, restart to use it`;
+  } else {
+    notice(`The engine is up to date (${res.version}).`, 'info');
+  }
+}
+
+/* ---------- start-up ---------- */
+
+async function init() {
+  api = window.pywebview.api;
+  window.y2 = { onTask };
+
+  const query = $('#query');
+  $('#searchForm').addEventListener('submit', onStart);
+  query.addEventListener('input', () => { $('#clearBtn').hidden = !query.value; });
+  $('#clearBtn').addEventListener('click', () => {
+    query.value = '';
+    $('#clearBtn').hidden = true;
+    query.focus();
+  });
+  $('#backBtn').addEventListener('click', () => {
+    state.video = null;
+    notice('');
+    show('viewResults');
+  });
+  for (const tab of document.querySelectorAll('.tab')) {
+    tab.addEventListener('click', () => { state.tab = tab.dataset.tab; renderFormats(); });
+  }
+  $('#folderBtn').addEventListener('click', chooseFolder);
+  $('#clearDoneBtn').addEventListener('click', clearFinished);
+  $('#updateBtn').addEventListener('click', updateEngine);
+  $('#cookiesSel').addEventListener('change', async (e) => {
+    const res = await api.set_cookies(e.target.value);
+    if (!res.ok) notice(res.error);
+    else if (e.target.value) notice(`The app will now use your ${e.target.selectedOptions[0].text} login for YouTube.`, 'info');
+    else notice('');
+  });
+
+  const res = await api.get_state();
+  if (res.ok) {
+    setFolder(res.folder);
+    $('#engineInfo').textContent = `Engine: yt-dlp ${res.engine}`;
+    if (res.platform !== 'mac') $('#cookiesSel option[value="safari"]').remove();
+    $('#cookiesSel').value = res.cookies || '';
+    if (!res.ffmpeg) notice('ffmpeg is missing, so MP3 conversion and HD video will not work.');
+  }
+  query.focus();
+}
+
+if (window.pywebview && window.pywebview.api && window.pywebview.api.get_state) init();
+else window.addEventListener('pywebviewready', init, { once: true });

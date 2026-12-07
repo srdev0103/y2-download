@@ -1,0 +1,4 @@
+# Extra tools for packaging the app
+-r requirements.txt
+pyinstaller>=6.10
+pillow                 # lets PyInstaller turn assets/icon.png into .icns / .ico

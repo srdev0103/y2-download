@@ -1,0 +1,153 @@
+"""The methods the web UI calls as window.pywebview.api.<name>(...).
+
+Every public method returns {'ok': True, ...} or {'ok': False, 'error': message}.
+Download progress is pushed to the page with window.y2.onTask(update).
+"""
+from __future__ import annotations
+
+import functools
+import json
+import logging
+import os
+import subprocess
+import threading
+from pathlib import Path
+
+import webview
+
+import config
+import downloader
+import engine
+
+log = logging.getLogger(__name__)
+MAX_PARALLEL_DOWNLOADS = 3
+
+
+def _safe(method):
+    @functools.wraps(method)
+    def wrapper(self, *args):
+        try:
+            return {'ok': True, **(method(self, *args) or {})}
+        except Exception as exc:
+            log.exception('%s failed', method.__name__)
+            return {'ok': False, 'error': downloader.friendly_error(exc)}
+    return wrapper
+
+
+class Api:
+    def __init__(self):
+        self._window = None
+        self._settings = config.load_settings()
+        downloader.cookies_browser = self._settings['cookies']
+        self._tasks: dict[str, downloader.Task] = {}
+        self._slots = threading.Semaphore(MAX_PARALLEL_DOWNLOADS)
+
+    def _attach(self, window) -> None:
+        self._window = window
+
+    def _push(self, update: dict) -> None:
+        if self._window:
+            self._window.run_js(f'window.y2 && window.y2.onTask({json.dumps(update)})')
+
+    # --- called from the page ------------------------------------------------------
+
+    @_safe
+    def get_state(self):
+        log.info('Window ready (engine %s, ffmpeg %s)', engine.version(), config.find_ffmpeg())
+        return {
+            'folder': self._settings['folder'],
+            'engine': engine.version(),
+            'ffmpeg': bool(config.find_ffmpeg()),
+            'cookies': self._settings['cookies'],
+            'platform': 'mac' if config.IS_MAC else 'windows' if config.IS_WINDOWS else 'linux',
+        }
+
+    @_safe
+    def set_cookies(self, browser):
+        if browser and browser not in downloader.BROWSERS:
+            raise downloader.UserError('That browser is not supported.')
+        self._settings['cookies'] = downloader.cookies_browser = browser or ''
+        config.save_settings(self._settings)
+
+    @_safe
+    def start(self, text):
+        text = (text or '').strip()
+        if not text:
+            raise downloader.UserError('Type a keyword or paste a video link first.')
+        return downloader.resolve(text)
+
+    @_safe
+    def get_video(self, url):
+        return {'video': downloader.inspect(url)}
+
+    @_safe
+    def download(self, url, option):
+        task = downloader.Task(url, option)
+        self._tasks[task.id] = task
+        threading.Thread(target=self._run, args=(task,), daemon=True).start()
+        return {'id': task.id}
+
+    @_safe
+    def cancel(self, task_id):
+        if task := self._tasks.get(task_id):
+            task.cancelled.set()
+
+    @_safe
+    def choose_folder(self):
+        chosen = self._window.create_file_dialog(webview.FileDialog.FOLDER, directory=self._settings['folder'])
+        if chosen:
+            folder = chosen[0] if isinstance(chosen, (list, tuple)) else chosen
+            self._settings['folder'] = folder
+            config.save_settings(self._settings)
+        return {'folder': self._settings['folder']}
+
+    @_safe
+    def open_file(self, path):
+        _open(path)
+
+    @_safe
+    def show_in_folder(self, path):
+        if not Path(path).exists():
+            raise downloader.UserError('The file was moved or deleted.')
+        if config.IS_WINDOWS:
+            subprocess.Popen(f'explorer /select,"{os.path.normpath(path)}"')
+        elif config.IS_MAC:
+            subprocess.Popen(['open', '-R', path])
+        else:
+            _open(str(Path(path).parent))
+
+    @_safe
+    def update_engine(self):
+        return engine.update()
+
+    # --- background work -------------------------------------------------------------
+
+    def _run(self, task: downloader.Task) -> None:
+        def push(update):
+            self._push({'id': task.id, **update})
+
+        push({'status': 'queued'})
+        with self._slots:
+            if task.cancelled.is_set():
+                push({'status': 'cancelled'})
+                return
+            push({'status': 'starting'})
+            try:
+                path = downloader.download(task, self._settings['folder'], push)
+                push({'status': 'done', 'path': path, 'name': Path(path).name})
+            except downloader.DownloadCancelled:
+                push({'status': 'cancelled'})
+            except Exception as exc:
+                log.exception('Download failed: %s', task.url)
+                push({'status': 'error', 'error': downloader.friendly_error(exc)})
+            finally:
+                self._tasks.pop(task.id, None)
+
+
+def _open(path: str) -> None:
+    if config.IS_WINDOWS:
+        os.startfile(path)  # noqa: S606
+    elif config.IS_MAC:
+        subprocess.Popen(['open', path])
+    else:
+        subprocess.Popen(['xdg-open', path])
