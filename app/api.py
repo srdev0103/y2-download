@@ -15,6 +15,7 @@ from pathlib import Path
 
 import webview
 
+import capture
 import config
 import downloader
 import engine
@@ -45,6 +46,9 @@ class Api:
 
     def _attach(self, window) -> None:
         self._window = window
+        # Before the window first appears, so no share ever shows it.
+        window.events.before_show += lambda: capture.set_hidden(
+            window, self._settings['hide_from_capture'], on_ui_thread=True)
 
     def _push(self, update: dict) -> None:
         if self._window:
@@ -60,8 +64,15 @@ class Api:
             'engine': engine.version(),
             'ffmpeg': bool(config.find_ffmpeg()),
             'cookies': self._settings['cookies'],
+            'hide_from_capture': self._settings['hide_from_capture'],
             'platform': 'mac' if config.IS_MAC else 'windows' if config.IS_WINDOWS else 'linux',
         }
+
+    @_safe
+    def set_hide_from_capture(self, hidden):
+        self._settings['hide_from_capture'] = bool(hidden)
+        config.save_settings(self._settings)
+        capture.set_hidden(self._window, bool(hidden))
 
     @_safe
     def set_cookies(self, browser):

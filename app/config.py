@@ -51,7 +51,7 @@ def default_download_dir() -> str:
 
 
 def load_settings() -> dict:
-    settings = {'folder': default_download_dir(), 'cookies': ''}
+    settings = {'folder': default_download_dir(), 'cookies': '', 'hide_from_capture': True}
     try:
         saved = json.loads((data_dir() / 'settings.json').read_text(encoding='utf-8'))
         settings.update({k: v for k, v in saved.items() if k in settings})

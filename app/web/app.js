@@ -601,6 +601,13 @@ async function init() {
   $('#folderBtn').addEventListener('click', chooseFolder);
   $('#clearDoneBtn').addEventListener('click', clearFinished);
   $('#updateBtn').addEventListener('click', updateEngine);
+  $('#shieldChk').addEventListener('change', async (e) => {
+    const res = await api.set_hide_from_capture(e.target.checked);
+    if (!res.ok) { notice(res.error); e.target.checked = !e.target.checked; return; }
+    notice(e.target.checked
+      ? 'Screen sharing, recordings and screenshots now leave this window out.'
+      : 'Screen sharing, recordings and screenshots show this window again.', 'info');
+  });
   $('#cookiesSel').addEventListener('change', async (e) => {
     const res = await api.set_cookies(e.target.value);
     if (!res.ok) notice(res.error);
@@ -614,6 +621,8 @@ async function init() {
     $('#engineInfo').textContent = `Engine: yt-dlp ${res.engine}`;
     if (res.platform !== 'mac') $('#cookiesSel option[value="safari"]').remove();
     $('#cookiesSel').value = res.cookies || '';
+    $('#shieldChk').checked = res.hide_from_capture !== false;
+    if (res.platform === 'linux') $('.shield').hidden = true; // not available there
     if (!res.ffmpeg) notice('ffmpeg is missing, so MP3 conversion and HD video will not work.');
   }
   query.focus();

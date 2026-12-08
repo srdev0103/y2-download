@@ -18,6 +18,13 @@ quality you pick. A few sites have no preview, and some downloaded files (AV1 or
 Macs, for example) can't play in the app. The player then says so, and **Open in default player** still
 works.
 
+**Hidden from screen sharing.** While you share your screen or record it (Zoom, Teams, Meet, OBS,
+screenshots…), the Y2 Downloader window is left out of what others see, for as long as the share lasts.
+You still see and use the app as usual: downloads keep running, nothing is closed, and the recording
+app isn't touched. To share the app on purpose, untick **Hide from screen sharing** at the bottom of
+the window. On Windows this needs Windows 10 version 2004 or later; older versions show a black box
+where the window is.
+
 > For personal use. Only download videos you have the right to save, and respect each site's terms.
 
 ## Install on a Mac
@@ -101,6 +108,8 @@ Delete that folder to reset the app. Start the app with `Y2_DEBUG=1` set to get 
 |---|---|
 | `app/web/` | The interface (HTML, CSS, JavaScript), shown in a native window by [pywebview](https://pywebview.flowrl.com) |
 | `app/api.py` | The functions the interface calls; runs downloads in the background and reports progress |
+| `app/media.py` | Local server the preview and the in-app player play from |
+| `app/capture.py` | Leaves the window out of screen sharing, recordings and screenshots |
 | `app/downloader.py` | Search, format menu and downloads, using yt-dlp |
 | `app/engine.py` | **Update engine**: fetches a newer yt-dlp and loads it in place of the built-in one |
 | `app/config.py` | Folders, settings, and finding ffmpeg (merging and MP3) and Deno (needed by YouTube) |
