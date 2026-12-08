@@ -21,8 +21,10 @@ from api import Api  # noqa: E402
 def check() -> int:
     """`Y2 Downloader --check`: confirms a build can search, read formats and convert to MP3."""
     import tempfile
+    import urllib.request
 
     import downloader
+    import media
 
     ok = True
     lines = [f'engine   yt-dlp {engine.version()}']
@@ -37,6 +39,10 @@ def check() -> int:
             task = downloader.Task(video['url'], video['audio'][-2])  # MP3 128 kbps
             path = downloader.download(task, folder, lambda update: None)
             lines.append(f'download {os.path.basename(path)} ({os.path.getsize(path)} bytes)')
+            request = urllib.request.Request(media.file_url(path), headers={'Range': 'bytes=0-1'})
+            with urllib.request.urlopen(request, timeout=10) as response:
+                lines.append(f'player   serves the file (HTTP {response.status})')
+                ok &= response.status == 206
     except Exception as exc:
         lines.append(f'FAILED   {exc}')
         ok = False

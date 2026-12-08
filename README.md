@@ -5,11 +5,18 @@ from YouTube and many other video sites.
 
 1. Type a keyword in the search box, or paste a video link.
 2. Press **Start**. Pick the video you want from the results.
-3. Choose **Video** or **Audio**, then click **Download** next to the quality you want.
+3. To make sure it's the right one, click ▶ on its picture to watch a preview in the app.
+4. Choose **Video** or **Audio**, then click **Download** next to the quality you want.
 
 Downloads run in the background (up to 3 at a time) and show progress, speed and time left.
-When one finishes, click ▶ to play it or 📁 to show it in its folder. Files go to your
-**Downloads** folder; click the folder button at the top right to change it.
+When one finishes, click ▶ to play it in the app (the player also has **Open in default player**),
+or 📁 to show it in its folder. Files go to your **Downloads** folder; click the folder button at the
+top right to change it.
+
+The preview plays at up to 720p (360p on YouTube), so it starts quickly; the download is still the
+quality you pick. A few sites have no preview, and some downloaded files (AV1 or VP9 video on older
+Macs, for example) can't play in the app. The player then says so, and **Open in default player** still
+works.
 
 > For personal use. Only download videos you have the right to save, and respect each site's terms.
 

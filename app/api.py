@@ -18,6 +18,7 @@ import webview
 import config
 import downloader
 import engine
+import media
 
 log = logging.getLogger(__name__)
 MAX_PARALLEL_DOWNLOADS = 3
@@ -79,6 +80,20 @@ class Api:
     @_safe
     def get_video(self, url):
         return {'video': downloader.inspect(url)}
+
+    @_safe
+    def preview(self, url):
+        source = downloader.preview(url)
+        if source is None:
+            raise downloader.UserError("This video has no preview. You can still download it.")
+        return {'src': media.stream_url(source['url'], source['headers'], f"preview.{source['ext']}",
+                                        source['part_size'])}
+
+    @_safe
+    def play_file(self, path):
+        if not path or not Path(path).is_file():
+            raise downloader.UserError('The file was moved or deleted.')
+        return {'src': media.file_url(path)}
 
     @_safe
     def download(self, url, option):

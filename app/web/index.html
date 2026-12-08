@@ -96,6 +96,26 @@
     </label>
   </footer>
 </div>
+
+<!-- Player for a finished download -->
+<div class="player-modal" id="playerModal" hidden>
+  <div class="player-dialog" role="dialog" aria-modal="true" aria-labelledby="playerTitle">
+    <div class="player-head">
+      <h3 id="playerTitle"></h3>
+      <button class="icon-btn" id="playerClose" type="button" title="Close (Esc)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="player-stage" id="playerStage"></div>
+    <div class="player-foot">
+      <span class="sub" id="playerInfo"></span>
+      <span class="player-actions">
+        <button class="link" id="playerExternal" type="button">Open in default player</button>
+        <button class="link" id="playerFolder" type="button">Show in folder</button>
+      </span>
+    </div>
+  </div>
+</div>
 <script src="app.js"></script>
 </body>
 </html>

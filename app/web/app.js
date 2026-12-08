@@ -26,6 +26,7 @@ const state = {
   tab: 'video',
   busy: false,
   tasks: new Map(),
+  playing: null, // the finished download open in the player window
 };
 const earlyUpdates = new Map(); // progress that arrives before api.download() returns
 let api = null;
@@ -69,6 +70,7 @@ const looksLikeUrl = (text) => /^(https?:\/\/\S+|([\w-]+\.)+[a-z]{2,}\/\S*)$/i.t
 
 function show(viewId) {
   for (const id of ['viewEmpty', 'viewResults', 'viewVideo']) $(`#${id}`).hidden = id !== viewId;
+  if (viewId !== 'viewVideo') stopMedia($('#videoCard')); // a hidden preview would keep playing
   $('#content').scrollTop = 0;
 }
 
@@ -112,6 +114,34 @@ function iconButton(icon, title, onClick) {
   button.innerHTML = ICONS[icon];
   button.addEventListener('click', onClick);
   return button;
+}
+
+/* ---------- playing media ---------- */
+
+// A <video> or <audio> that starts playing; if it can't, it is replaced by `failText`.
+function mediaElement(tag, src, failText) {
+  const media = document.createElement(tag);
+  media.controls = true;
+  media.autoplay = true;
+  media.preload = 'auto';
+  media.setAttribute('playsinline', '');
+  media.addEventListener('error', () => {
+    if (!media.isConnected || !media.getAttribute('src')) return; // stopped on purpose
+    const box = el('div', 'player-error', failText);
+    if (tag === 'audio') box.classList.add('short');
+    media.replaceWith(box);
+  });
+  media.src = src;
+  return media;
+}
+
+// Stops every player inside root and lets go of its connection.
+function stopMedia(root) {
+  for (const media of root.querySelectorAll('video, audio')) {
+    media.pause();
+    media.removeAttribute('src');
+    media.load();
+  }
 }
 
 /* ---------- Start: search or open a link ---------- */
@@ -203,6 +233,8 @@ async function openVideo(item) {
 function renderVideoLoading(item) {
   $('#backBtn').hidden = !state.results;
   const card = $('#videoCard');
+  stopMedia(card);
+  card.classList.remove('playing');
   card.replaceChildren();
   const meta = el('div', 'meta');
   meta.style.flex = '1';
@@ -237,14 +269,59 @@ function renderVideoLoading(item) {
 function renderVideo(video) {
   state.video = video;
   $('#backBtn').hidden = !state.results;
+  renderCard(video);
+  renderFormats();
+  show('viewVideo');
+}
+
+// The video's picture and title; with src, a player in place of the picture.
+function renderCard(video, src) {
   const card = $('#videoCard');
+  stopMedia(card);
   card.replaceChildren();
+  card.classList.toggle('playing', Boolean(src));
+
+  let picture;
+  if (src) {
+    picture = el('div', 'preview');
+    const close = el('button', 'preview-close');
+    close.type = 'button';
+    close.title = 'Close preview';
+    close.innerHTML = ICONS.close;
+    close.addEventListener('click', () => renderCard(video));
+    picture.append(
+      mediaElement('video', src, "The preview couldn't play here. You can still download the video."),
+      close,
+    );
+  } else {
+    picture = thumb(video.thumbnail, fmtDuration(video.duration));
+    if (video.preview) {
+      const play = el('button', 'play');
+      play.type = 'button';
+      play.title = 'Watch a preview';
+      play.innerHTML = `${ICONS.play}<span class="spinner" aria-hidden="true"></span>`;
+      play.addEventListener('click', () => startPreview(video, play));
+      picture.append(play);
+    }
+  }
+
   const meta = el('div', 'meta');
   meta.append(el('h2', null, video.title));
   meta.append(el('p', 'sub', joinDot(video.channel, fmtViews(video.views))));
-  card.append(thumb(video.thumbnail, fmtDuration(video.duration)), meta);
-  renderFormats();
-  show('viewVideo');
+  card.append(picture, meta);
+}
+
+async function startPreview(video, button) {
+  if (button.disabled) return;
+  button.disabled = true;
+  button.classList.add('is-loading');
+  const res = await api.preview(video.url);
+  if (state.video !== video || !button.isConnected) return; // moved on meanwhile
+  button.disabled = false;
+  button.classList.remove('is-loading');
+  if (!res.ok) { notice(res.error); return; }
+  notice('');
+  renderCard(video, res.src);
 }
 
 function renderFormats() {
@@ -388,7 +465,7 @@ function renderTask(task) {
     actions.append(iconButton('close', 'Cancel', () => api.cancel(task.id)));
   } else if (kind === 'done') {
     actions.append(
-      iconButton('play', 'Open file', () => openPath(api.open_file, task.path)),
+      iconButton('play', 'Play', () => openPlayer(task)),
       iconButton('folder', 'Show in folder', () => openPath(api.show_in_folder, task.path)),
     );
   } else {
@@ -402,6 +479,35 @@ function renderTask(task) {
 async function openPath(method, path) {
   const res = await method(path);
   if (!res.ok) notice(res.error);
+}
+
+/* ---------- player window for finished downloads ---------- */
+
+async function openPlayer(task) {
+  const res = await api.play_file(task.path);
+  if (!res.ok) { notice(res.error); return; }
+  stopMedia($('#videoCard')); // one thing playing at a time
+  const audio = task.option && task.option.kind === 'audio';
+  const stage = $('#playerStage');
+  stopMedia(stage);
+  stage.replaceChildren();
+  stage.classList.toggle('audio', audio);
+  if (audio) stage.append(thumb(task.thumbnail));
+  stage.append(mediaElement(audio ? 'audio' : 'video', res.src,
+    "This file can't play in the app. Open it in your default player instead."));
+  $('#playerTitle').textContent = task.title;
+  $('#playerInfo').textContent = task.label;
+  state.playing = task;
+  $('#playerModal').hidden = false;
+  $('#playerClose').focus();
+}
+
+function closePlayer() {
+  const stage = $('#playerStage');
+  stopMedia(stage);
+  stage.replaceChildren();
+  $('#playerModal').hidden = true;
+  state.playing = null;
 }
 
 async function retry(task) {
@@ -479,6 +585,19 @@ async function init() {
   for (const tab of document.querySelectorAll('.tab')) {
     tab.addEventListener('click', () => { state.tab = tab.dataset.tab; renderFormats(); });
   }
+  $('#playerClose').addEventListener('click', closePlayer);
+  $('#playerModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closePlayer(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.playing) closePlayer();
+  });
+  $('#playerExternal').addEventListener('click', () => {
+    const task = state.playing;
+    closePlayer();
+    if (task) openPath(api.open_file, task.path);
+  });
+  $('#playerFolder').addEventListener('click', () => {
+    if (state.playing) openPath(api.show_in_folder, state.playing.path);
+  });
   $('#folderBtn').addEventListener('click', chooseFolder);
   $('#clearDoneBtn').addEventListener('click', clearFinished);
   $('#updateBtn').addEventListener('click', updateEngine);

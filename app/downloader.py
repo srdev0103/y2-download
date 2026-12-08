@@ -314,8 +314,64 @@ def _describe(info: dict, url: str) -> dict:
         'duration': duration,
         'views': info.get('view_count'),
         'thumbnail': thumbnail,
+        'preview': _preview_format(info) is not None,
         'video': video,
         'audio': audio,
+    }
+
+
+# --- preview ------------------------------------------------------------------------------
+
+PREVIEW_MAX_QUALITY = 720
+_PLAYABLE = ('mp4', 'm4v', 'webm', 'mov')
+
+
+def _preview_format(info: dict) -> dict | None:
+    """The stream to watch in the app: one file with both picture and sound, that a web view
+    plays (MP4 first), fetched over plain HTTP(S), at most 720p if there is a choice."""
+    candidates = [
+        f for f in info.get('formats') or [info]
+        if f.get('url') and _is_video(f) and _has_audio(f) and not f.get('has_drm')
+        and f.get('protocol') in ('http', 'https') and f.get('ext') in _PLAYABLE
+    ]
+    if not candidates:
+        return None
+
+    def rank(f):
+        quality = _quality(f)
+        small = quality <= PREVIEW_MAX_QUALITY
+        return small, f.get('ext') == 'mp4', _codec_rank(f), quality if small else -quality, f.get('tbr') or 0
+
+    return max(candidates, key=rank)
+
+
+def _cookie_header(cookies: str | None) -> str:
+    """yt-dlp keeps a format's cookies as 'a=1; Domain=…; Path=/; b=2; …' (already only those for
+    its URL). A request wants just 'a=1; b=2'."""
+    attributes = ('domain=', 'path=', 'expires=', 'version=', 'max-age=')
+    pairs = [part for part in (cookies or '').split('; ')
+             if '=' in part and not part.lower().startswith(attributes)]
+    return '; '.join(pairs)
+
+
+def preview(url: str) -> dict | None:
+    """Where to fetch a video's preview from: {'url', 'headers', 'ext', 'part_size'}, or None."""
+    info = _recall(url)
+    if info is None:
+        with yt_dlp.YoutubeDL(_options()) as ydl:
+            info = ydl.extract_info(url, download=False)
+        _remember(info, url, info.get('webpage_url'))
+    f = _preview_format(info)
+    if f is None:
+        return None
+    headers = dict(f.get('http_headers') or {})
+    if cookie := _cookie_header(f.get('cookies')):
+        headers['Cookie'] = cookie
+    return {
+        'url': f['url'],
+        'headers': headers,
+        'ext': f.get('ext') or 'mp4',
+        'part_size': (f.get('downloader_options') or {}).get('http_chunk_size'),
     }
 
 
