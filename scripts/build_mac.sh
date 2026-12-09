@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds "dist/Y2 Downloader.app" and a drag-to-install .dmg. Run on a Mac.
+# Builds "dist/Y2.app" and a drag-to-install .dmg. Run on a Mac.
 # The app is built for this Mac's chip (Intel or Apple Silicon).
 #   bash scripts/build_mac.sh            build
 #   CHECK=1 bash scripts/build_mac.sh    build, then test the app (search + a small MP3 download)
@@ -13,18 +13,18 @@ PYTHON=${PYTHON:-python3}
 
 .venv/bin/pyinstaller --noconfirm --clean y2downloader.spec
 
-APP="dist/Y2 Downloader.app"
+APP="dist/Y2.app"
 if [ "${CHECK:-0}" = 1 ]; then
-  "$APP/Contents/MacOS/Y2 Downloader" --check
+  "$APP/Contents/MacOS/Y2" --check
 fi
 
-DMG="dist/Y2-Downloader-mac-$(uname -m).dmg"
+DMG="dist/Y2-mac-$(uname -m).dmg"
 STAGE=build/dmg
 rm -rf "$STAGE" "$DMG"
 mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
-hdiutil create -quiet -volname "Y2 Downloader" -srcfolder "$STAGE" -format UDZO "$DMG"
+hdiutil create -quiet -volname "Y2" -srcfolder "$STAGE" -format UDZO "$DMG"
 
 echo
 echo "Built: $APP"

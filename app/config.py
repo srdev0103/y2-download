@@ -9,7 +9,8 @@ import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-APP_NAME = 'Y2 Downloader'
+APP_NAME = 'Y2'
+OLD_APP_NAME = 'Y2 Downloader'  # the app's name up to 1.0; its data folder is moved over once
 IS_WINDOWS = os.name == 'nt'
 IS_MAC = sys.platform == 'darwin'
 FROZEN = getattr(sys, 'frozen', False)
@@ -31,8 +32,24 @@ def data_dir() -> Path:
     else:
         base = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config')
     path = base / APP_NAME
+    if not path.exists():
+        _adopt_old_data(base / OLD_APP_NAME, path)
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def _adopt_old_data(old: Path, new: Path) -> None:
+    """Keep the settings, log and engine update of the app from before it was renamed."""
+    if not old.is_dir():
+        return
+    try:
+        old.rename(new)
+    except OSError:  # the old app is still running (Windows keeps its log open): take the settings
+        try:
+            new.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(old / 'settings.json', new / 'settings.json')
+        except OSError:
+            pass
 
 
 def setup_logging() -> None:
@@ -51,7 +68,7 @@ def default_download_dir() -> str:
 
 
 def load_settings() -> dict:
-    settings = {'folder': default_download_dir(), 'cookies': '', 'hide_from_capture': True}
+    settings = {'folder': default_download_dir(), 'cookies': '', 'hide_from_capture': True, 'opacity': 100}
     try:
         saved = json.loads((data_dir() / 'settings.json').read_text(encoding='utf-8'))
         settings.update({k: v for k, v in saved.items() if k in settings})

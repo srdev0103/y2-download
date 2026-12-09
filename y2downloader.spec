@@ -9,8 +9,8 @@ import deno
 import imageio_ffmpeg
 import yt_dlp
 
-NAME = 'Y2 Downloader'
-VERSION = '1.0.0'
+NAME = 'Y2'
+VERSION = '1.1.0'
 ROOT = Path(SPECPATH)
 APP = ROOT / 'app'
 SUFFIX = '.exe' if sys.platform == 'win32' else ''
@@ -55,7 +55,7 @@ if sys.platform == 'darwin':
         coll,
         name=f'{NAME}.app',
         icon=str(ROOT / 'assets' / 'icon.png'),
-        bundle_identifier='local.y2downloader',
+        bundle_identifier='local.y2downloader',  # unchanged since it was "Y2 Downloader": keeps macOS permissions
         version=VERSION,
         info_plist={
             'CFBundleDisplayName': NAME,

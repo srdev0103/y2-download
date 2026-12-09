@@ -1,6 +1,6 @@
 'use strict';
 
-/* Y2 Downloader UI. Talks to Python through window.pywebview.api (see app/api.py). */
+/* Y2 UI. Talks to Python through window.pywebview.api (see app/api.py). */
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -608,6 +608,9 @@ async function init() {
       ? 'Screen sharing, recordings and screenshots now leave this window out.'
       : 'Screen sharing, recordings and screenshots show this window again.', 'info');
   });
+  const opacityRange = $('#opacityRange');
+  opacityRange.addEventListener('input', () => setOpacity(opacityRange.value, false));
+  opacityRange.addEventListener('change', () => setOpacity(opacityRange.value, true));
   $('#cookiesSel').addEventListener('change', async (e) => {
     const res = await api.set_cookies(e.target.value);
     if (!res.ok) notice(res.error);
@@ -622,10 +625,40 @@ async function init() {
     if (res.platform !== 'mac') $('#cookiesSel option[value="safari"]').remove();
     $('#cookiesSel').value = res.cookies || '';
     $('#shieldChk').checked = res.hide_from_capture !== false;
-    if (res.platform === 'linux') $('.shield').hidden = true; // not available there
+    if (res.opacity_min) opacityRange.min = res.opacity_min;
+    opacityRange.value = res.opacity ?? 100;
+    showOpacity(opacityRange.value);
+    if (res.platform === 'linux') $('.shield').hidden = $('.opacity').hidden = true; // not available there
     if (!res.ffmpeg) notice('ffmpeg is missing, so MP3 conversion and HD video will not work.');
   }
   query.focus();
+}
+
+/* ---------- window opacity ---------- */
+
+function showOpacity(value) {
+  $('#opacityValue').textContent = `${value}%`;
+}
+
+// The slider sends many values while it moves. One call at a time, always the newest value,
+// so the window can't end up at an older one; 'final' (slider let go) also saves it.
+const opacityQueue = { busy: false, next: null };
+
+async function setOpacity(value, final) {
+  showOpacity(value);
+  opacityQueue.next = { value: Number(value), final: final || Boolean(opacityQueue.next?.final) };
+  if (opacityQueue.busy) return;
+  opacityQueue.busy = true;
+  try {
+    while (opacityQueue.next) {
+      const job = opacityQueue.next;
+      opacityQueue.next = null;
+      const res = await api.set_opacity(job.value, job.final);
+      if (!res.ok) notice(res.error);
+    }
+  } finally {
+    opacityQueue.busy = false;
+  }
 }
 
 if (window.pywebview && window.pywebview.api && window.pywebview.api.get_state) init();

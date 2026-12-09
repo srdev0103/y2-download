@@ -20,6 +20,7 @@ import config
 import downloader
 import engine
 import media
+import opacity
 
 log = logging.getLogger(__name__)
 MAX_PARALLEL_DOWNLOADS = 3
@@ -46,9 +47,18 @@ class Api:
 
     def _attach(self, window) -> None:
         self._window = window
+        self._settings['opacity'] = opacity.clamp(self._settings['opacity'])
+        window.events.before_show += self._before_show
+
+    def _before_show(self) -> None:
         # Before the window first appears, so no share ever shows it.
-        window.events.before_show += lambda: capture.set_hidden(
-            window, self._settings['hide_from_capture'], on_ui_thread=True)
+        opacity.set_opacity(self._window, self._settings['opacity'], on_ui_thread=True)
+        capture.set_hidden(self._window, self._settings['hide_from_capture'], on_ui_thread=True)
+
+    def _reapply_capture(self) -> None:
+        """Windows restyles the window when opacity crosses 100%: make sure it is still left out."""
+        if self._settings['hide_from_capture']:
+            capture.set_hidden(self._window, True, on_ui_thread=True)
 
     def _push(self, update: dict) -> None:
         if self._window:
@@ -65,6 +75,8 @@ class Api:
             'ffmpeg': bool(config.find_ffmpeg()),
             'cookies': self._settings['cookies'],
             'hide_from_capture': self._settings['hide_from_capture'],
+            'opacity': self._settings['opacity'],
+            'opacity_min': opacity.MIN_PERCENT,
             'platform': 'mac' if config.IS_MAC else 'windows' if config.IS_WINDOWS else 'linux',
         }
 
@@ -73,6 +85,16 @@ class Api:
         self._settings['hide_from_capture'] = bool(hidden)
         config.save_settings(self._settings)
         capture.set_hidden(self._window, bool(hidden))
+
+    @_safe
+    def set_opacity(self, percent, final=True):
+        """Live while the slider moves (final=False); saved when it is let go."""
+        level = opacity.clamp(percent)
+        opacity.set_opacity(self._window, level, after_restyle=self._reapply_capture)
+        if final:
+            self._settings['opacity'] = level
+            config.save_settings(self._settings)
+        return {'opacity': level}
 
     @_safe
     def set_cookies(self, browser):

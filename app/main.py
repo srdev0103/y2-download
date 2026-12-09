@@ -1,4 +1,4 @@
-"""Y2 Downloader: search or paste a link, pick a format, download."""
+"""Y2: search or paste a link, pick a format, download."""
 import os
 import sys
 
@@ -19,7 +19,7 @@ from api import Api  # noqa: E402
 
 
 def check() -> int:
-    """`Y2 Downloader --check`: confirms a build can search, read formats and convert to MP3."""
+    """`Y2 --check`: confirms a build can search, read formats and convert to MP3."""
     import tempfile
     import urllib.request
 

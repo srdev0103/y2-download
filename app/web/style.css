@@ -319,11 +319,14 @@ h1, h2, h3, h4, p { margin: 0; }
 
 /* ---------- footer ---------- */
 .footer {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px;
   padding: 9px 0 11px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px;
 }
 
-.footer-right { display: flex; align-items: center; gap: 18px; }
+.footer-right { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 18px; }
+.opacity { display: flex; align-items: center; gap: 8px; white-space: nowrap; cursor: default; }
+.opacity input { width: 84px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.opacity output { min-width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
 .shield { display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
 .shield input { margin: 0; accent-color: var(--accent); cursor: pointer; }
 .login { display: flex; align-items: center; gap: 8px; cursor: default; }

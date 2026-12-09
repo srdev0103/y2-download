@@ -1,4 +1,4 @@
-# Y2 Downloader
+# Y2
 
 A free, simple desktop app for Mac and Windows that downloads videos as **MP4** or audio as **MP3 / M4A**
 from YouTube and many other video sites.
@@ -19,24 +19,29 @@ Macs, for example) can't play in the app. The player then says so, and **Open in
 works.
 
 **Hidden from screen sharing.** While you share your screen or record it (Zoom, Teams, Meet, OBS,
-screenshots…), the Y2 Downloader window is left out of what others see, for as long as the share lasts.
+screenshots…), the Y2 window is left out of what others see, for as long as the share lasts.
 You still see and use the app as usual: downloads keep running, nothing is closed, and the recording
 app isn't touched. To share the app on purpose, untick **Hide from screen sharing** at the bottom of
 the window. On Windows this needs Windows 10 version 2004 or later; older versions show a black box
 where the window is.
 
+**See-through window.** Drag the **Opacity** slider at the bottom of the window (30–100%) to make the
+whole window see-through, for example to keep an eye on a video or a document behind it while a download
+runs. The window still takes your clicks and typing as usual. The setting is remembered.
+
 > For personal use. Only download videos you have the right to save, and respect each site's terms.
 
 ## Install on a Mac
 
-Open `dist/Y2-Downloader-mac-<chip>.dmg` and drag **Y2 Downloader** into **Applications**.
+Open `dist/Y2-mac-<chip>.dmg` and drag **Y2** into **Applications**. If you had the earlier
+**Y2 Downloader** app, move it to the Trash: Y2 replaces it and keeps its settings.
 
 If you copied the app from another Mac or downloaded it from GitHub, macOS will block it the first time,
 because it isn't signed by an Apple developer. Either go to **System Settings → Privacy & Security** and
 click **Open Anyway**, or run once in Terminal:
 
 ```bash
-xattr -dr com.apple.quarantine "/Applications/Y2 Downloader.app"
+xattr -dr com.apple.quarantine "/Applications/Y2.app"
 ```
 
 An app is built for the chip of the Mac that built it: `x86_64` runs on Intel Macs, `arm64` on Apple
@@ -44,7 +49,8 @@ Silicon (M1 and newer). Apple Silicon Macs can also run the Intel version.
 
 ## Install on Windows (10 or 11)
 
-Run `Y2-Downloader-Setup.exe` (or unzip `Y2-Downloader-windows.zip` and run `Y2 Downloader.exe`).
+Run `Y2-Setup.exe` (or unzip `Y2-windows.zip` and run `Y2.exe`). The installer replaces an earlier
+**Y2 Downloader** install, shortcuts included, and the app keeps its settings.
 Windows SmartScreen may warn about an unknown publisher: click **More info → Run anyway**.
 
 The app uses Microsoft Edge WebView2, which is built into Windows 11 and up-to-date Windows 10. If the
@@ -58,20 +64,20 @@ You need Python 3.11 or newer.
 **Mac**
 
 ```bash
-bash scripts/build_mac.sh          # makes dist/Y2 Downloader.app and a .dmg
+bash scripts/build_mac.sh          # makes dist/Y2.app and a .dmg
 CHECK=1 bash scripts/build_mac.sh  # same, then tests the app (search + a small MP3 download)
 ```
 
 **Windows**: double-click `scripts\build_windows.bat`, or run it in a terminal. It makes
-`dist\Y2 Downloader\Y2 Downloader.exe` and a zip of that folder. If
-[Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed, it also makes `dist\Y2-Downloader-Setup.exe`.
+`dist\Y2\Y2.exe` and a zip of that folder. If
+[Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed, it also makes `dist\Y2-Setup.exe`.
 
 **No Windows PC?** Put this folder in a GitHub repository (it can be private), open the **Actions** tab,
 choose **Build apps → Run workflow**. In about 10 minutes the run's **Artifacts** section has the Windows
 installer and Mac DMGs for both Intel and Apple Silicon.
 
 To check a finished app at any time, run it with `--check`, for example
-`"dist/Y2 Downloader.app/Contents/MacOS/Y2 Downloader" --check` on a Mac.
+`"dist/Y2.app/Contents/MacOS/Y2" --check` on a Mac.
 
 ## Run from source (no build)
 
@@ -98,9 +104,10 @@ ships a fix within days.
 
 | What | Mac | Windows |
 |---|---|---|
-| Settings, log (`app.log`), engine updates | `~/Library/Application Support/Y2 Downloader` | `%APPDATA%\Y2 Downloader` |
+| Settings, log (`app.log`), engine updates | `~/Library/Application Support/Y2` | `%APPDATA%\Y2` |
 
-Delete that folder to reset the app. Start the app with `Y2_DEBUG=1` set to get a detailed log.
+Delete that folder to reset the app. (Up to version 1.0 the folder was called `Y2 Downloader`; the
+app moves it over the first time it starts.) Start the app with `Y2_DEBUG=1` set to get a detailed log.
 
 ## How it is put together
 
@@ -110,6 +117,8 @@ Delete that folder to reset the app. Start the app with `Y2_DEBUG=1` set to get 
 | `app/api.py` | The functions the interface calls; runs downloads in the background and reports progress |
 | `app/media.py` | Local server the preview and the in-app player play from |
 | `app/capture.py` | Leaves the window out of screen sharing, recordings and screenshots |
+| `app/opacity.py` | The **Opacity** slider: draws the whole window see-through |
+| `app/native.py` | Runs those window changes on the window's own thread |
 | `app/downloader.py` | Search, format menu and downloads, using yt-dlp |
 | `app/engine.py` | **Update engine**: fetches a newer yt-dlp and loads it in place of the built-in one |
 | `app/config.py` | Folders, settings, and finding ffmpeg (merging and MP3) and Deno (needed by YouTube) |

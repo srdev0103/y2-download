@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 
 import config
+import native
 
 log = logging.getLogger(__name__)
 
@@ -25,34 +26,21 @@ _WDA_NONE, _WDA_EXCLUDEFROMCAPTURE = 0x00, 0x11
 def set_hidden(window, hidden: bool, on_ui_thread: bool = False) -> None:
     """Leave the window out of captures, or let captures show it again.
 
-    pywebview's native window may only be changed on its UI thread; pass
-    on_ui_thread=True when already there (a before_show handler)."""
-    native = getattr(window, 'native', None)
-    if native is None:
-        return
+    Pass on_ui_thread=True when already on the window's UI thread."""
     if config.IS_MAC:
-        def apply():
-            native.setSharingType_(_NS_SHARING_NONE if hidden else _NS_SHARING_READ_ONLY)
-    elif config.IS_WINDOWS:
-        def apply():
+        def apply(win):
+            win.setSharingType_(_NS_SHARING_NONE if hidden else _NS_SHARING_READ_ONLY)
+    else:
+        def apply(win):
             import ctypes
             from ctypes import wintypes
 
             user32 = ctypes.WinDLL('user32', use_last_error=True)
             user32.SetWindowDisplayAffinity.argtypes = (wintypes.HWND, wintypes.DWORD)
             user32.SetWindowDisplayAffinity.restype = wintypes.BOOL
-            hwnd = native.Handle.ToInt64()
+            hwnd = win.Handle.ToInt64()
             if not user32.SetWindowDisplayAffinity(hwnd, _WDA_EXCLUDEFROMCAPTURE if hidden else _WDA_NONE):
                 log.warning('Could not change screen-capture protection (Windows error %s)', ctypes.get_last_error())
-    else:
-        return
 
-    if on_ui_thread:
-        apply()
-    elif config.IS_MAC:
-        from PyObjCTools import AppHelper
-        AppHelper.callAfter(apply)
-    else:
-        from System import Action
-        native.Invoke(Action(apply))
-    log.info('Window %s screen captures', 'left out of' if hidden else 'shown in')
+    if native.run(window, apply, on_ui_thread):
+        log.info('Window %s screen captures', 'left out of' if hidden else 'shown in')

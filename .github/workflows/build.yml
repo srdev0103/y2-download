@@ -35,7 +35,7 @@ jobs:
           PYTHON: python
       - uses: actions/upload-artifact@v7
         with:
-          name: Y2-Downloader-mac-${{ matrix.label }}
+          name: Y2-mac-${{ matrix.label }}
           path: dist/*.dmg
 
   windows:
@@ -58,24 +58,24 @@ jobs:
         timeout-minutes: 5
         shell: pwsh
         run: |
-          $app = Start-Process -FilePath "dist\Y2 Downloader\Y2 Downloader.exe" -ArgumentList "--check" -Wait -PassThru
-          Get-Content "$env:APPDATA\Y2 Downloader\check.txt"
+          $app = Start-Process -FilePath "dist\Y2\Y2.exe" -ArgumentList "--check" -Wait -PassThru
+          Get-Content "$env:APPDATA\Y2\check.txt"
           exit $app.ExitCode
       - name: Test the window opens and the interface connects
         continue-on-error: true
         timeout-minutes: 3
         shell: pwsh
         run: |
-          $app = Start-Process -FilePath "dist\Y2 Downloader\Y2 Downloader.exe" -PassThru
+          $app = Start-Process -FilePath "dist\Y2\Y2.exe" -PassThru
           Start-Sleep -Seconds 25
           Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
-          $log = Get-Content "$env:APPDATA\Y2 Downloader\app.log" -Raw
+          $log = Get-Content "$env:APPDATA\Y2\app.log" -Raw
           Write-Output $log
           if ($log -notmatch 'Window ready') { Write-Output 'The interface did not connect.'; exit 1 }
 
       - uses: actions/upload-artifact@v7
         with:
-          name: Y2-Downloader-windows
+          name: Y2-windows
           path: |
-            dist/Y2-Downloader-Setup.exe
-            dist/Y2-Downloader-windows.zip
+            dist/Y2-Setup.exe
+            dist/Y2-windows.zip

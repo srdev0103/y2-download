@@ -1,6 +1,6 @@
 @echo off
-rem Builds "dist\Y2 Downloader\Y2 Downloader.exe", a zip of it, and (if Inno Setup 6 is
-rem installed) an installer "dist\Y2-Downloader-Setup.exe". Run on Windows 10/11.
+rem Builds "dist\Y2\Y2.exe", a zip of it, and (if Inno Setup 6 is
+rem installed) an installer "dist\Y2-Setup.exe". Run on Windows 10/11.
 setlocal
 cd /d "%~dp0\.."
 
@@ -17,7 +17,7 @@ if not exist .venv (
 
 .venv\Scripts\pyinstaller --noconfirm --clean y2downloader.spec || goto :fail
 
-powershell -NoProfile -Command "Compress-Archive -Path 'dist\Y2 Downloader' -DestinationPath 'dist\Y2-Downloader-windows.zip' -Force" || goto :fail
+powershell -NoProfile -Command "Compress-Archive -Path 'dist\Y2' -DestinationPath 'dist\Y2-windows.zip' -Force" || goto :fail
 
 set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
 if exist "%ISCC%" (
@@ -27,8 +27,8 @@ if exist "%ISCC%" (
 )
 
 echo.
-echo Built: dist\Y2 Downloader\Y2 Downloader.exe
-echo        dist\Y2-Downloader-windows.zip
+echo Built: dist\Y2\Y2.exe
+echo        dist\Y2-windows.zip
 exit /b 0
 
 :fail
