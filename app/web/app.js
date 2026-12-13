@@ -68,8 +68,9 @@ const looksLikeUrl = (text) => /^(https?:\/\/\S+|([\w-]+\.)+[a-z]{2,}\/\S*)$/i.t
 
 /* ---------- small UI helpers ---------- */
 
+// viewId null: nothing yet (an empty area under the search box).
 function show(viewId) {
-  for (const id of ['viewEmpty', 'viewResults', 'viewVideo']) $(`#${id}`).hidden = id !== viewId;
+  for (const id of ['viewResults', 'viewVideo']) $(`#${id}`).hidden = id !== viewId;
   if (viewId !== 'viewVideo') stopMedia($('#videoCard')); // a hidden preview would keep playing
   $('#content').scrollTop = 0;
 }
@@ -77,7 +78,7 @@ function show(viewId) {
 function showCurrent() {
   if (state.video) show('viewVideo');
   else if (state.results) show('viewResults');
-  else show('viewEmpty');
+  else show(null);
 }
 
 function notice(message, kind = 'error') {
