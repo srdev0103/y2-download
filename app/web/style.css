@@ -139,7 +139,7 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 .notice.info { background: var(--accent-soft); color: var(--accent); }
 
-.section-head { margin-bottom: 10px; }
+.section-head { margin-bottom: 10px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .section-head h2 { font-size: 14px; font-weight: 600; color: var(--muted); }
 
 /* ---------- thumbnails ---------- */
@@ -274,8 +274,33 @@ h1, h2, h3, h4, p { margin: 0; }
 
 /* ---------- downloads ---------- */
 .downloads { flex: 0 0 auto; max-height: min(34vh, 250px); overflow-y: auto; margin: 0 -8px; padding: 12px 8px 4px; border-top: 1px solid var(--border); }
-.downloads-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.downloads-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .downloads-head h3 { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.dl-toggle { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 3px 6px 3px 2px; border: 0; border-radius: 7px; background: none; cursor: pointer; }
+.dl-toggle:hover { background: var(--surface-2); }
+.dl-toggle .chev { color: var(--muted); transition: transform .15s; flex: none; }
+.dl-summary { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.dl-head-actions { display: flex; align-items: center; gap: 14px; flex: none; }
+.head-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 1px solid var(--border); border-radius: 7px;
+  background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.head-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Minimized: just the header with a one-line summary. */
+.downloads.collapsed { padding-bottom: 8px; }
+.downloads.collapsed #downloadList { display: none; }
+.downloads.collapsed .downloads-head { margin-bottom: 0; }
+.downloads.collapsed .dl-toggle .chev { transform: rotate(-90deg); }
+.downloads:not(.collapsed) .dl-summary { display: none; }
+
+/* History: the downloads fill the window. */
+body.dl-full .content, body.dl-full .search { display: none; }
+body.dl-full .downloads { flex: 1; max-height: none; border-top: 0; padding-top: 0; }
+body.dl-full .dl-toggle { pointer-events: none; }
+body.dl-full .dl-toggle .chev { display: none; }
+.dl.done.missing .state { color: var(--muted); font-weight: 500; }
+.dl.done.missing .bar i { background: var(--border); }
 #downloadList { list-style: none; margin: 0; padding: 0; }
 
 .dl {
@@ -305,6 +330,17 @@ h1, h2, h3, h4, p { margin: 0; }
   border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--muted);
 }
 .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ---------- watching a preview: only the player and the way back ---------- */
+body.watching .topbar, body.watching .search, body.watching .notice, body.watching .tabs, body.watching .formats,
+body.watching .downloads, body.watching .footer, body.watching .video-card .meta, body.watching .preview-close { display: none !important; }
+body.watching .app { max-width: none; padding-top: 14px; }
+body.watching .content { display: flex; flex-direction: column; }
+body.watching #viewVideo { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+body.watching .link-back { align-self: flex-start; }
+body.watching .video-card.playing { flex: 1; padding: 0; border: 0; background: transparent; box-shadow: none; justify-content: center; }
+body.watching .preview { max-width: calc((100vh - 90px) * 16 / 9); }
+body.watching .preview video { max-height: calc(100vh - 90px); }
 
 /* ---------- footer ---------- */
 .footer {

@@ -11,6 +11,7 @@ import logging
 import os
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 import webview
@@ -44,6 +45,8 @@ class Api:
         downloader.cookies_browser = self._settings['cookies']
         self._tasks: dict[str, downloader.Task] = {}
         self._slots = threading.Semaphore(MAX_PARALLEL_DOWNLOADS)
+        self._history = config.load_history()
+        self._history_lock = threading.Lock()
 
     def _attach(self, window) -> None:
         self._window = window
@@ -129,11 +132,48 @@ class Api:
         return {'src': media.file_url(path)}
 
     @_safe
-    def download(self, url, option):
+    def download(self, url, option, meta=None):
         task = downloader.Task(url, option)
+        if isinstance(meta, dict):
+            task.meta = {k: str(meta[k]) for k in ('title', 'thumbnail', 'label') if isinstance(meta.get(k), (str, int, float))}
         self._tasks[task.id] = task
         threading.Thread(target=self._run, args=(task,), daemon=True).start()
         return {'id': task.id}
+
+    @_safe
+    def get_history(self):
+        """Finished downloads, newest first; files that were moved or deleted are marked."""
+        with self._history_lock:
+            items = [dict(item) for item in self._history]
+        for item in items:
+            item['missing'] = not Path(item['path']).is_file()
+        return {'items': items}
+
+    @_safe
+    def remove_history(self, task_id):
+        """Takes one download off the list (the file stays where it is)."""
+        with self._history_lock:
+            self._history = [item for item in self._history if item.get('id') != task_id]
+            config.save_history(self._history)
+
+    @_safe
+    def clear_history(self):
+        with self._history_lock:
+            self._history = []
+            config.save_history(self._history)
+
+    def _remember_download(self, task: downloader.Task, path: str) -> None:
+        record = {
+            'id': task.id, 'url': task.url, 'option': task.option, 'path': path, 'name': Path(path).name,
+            'title': task.meta.get('title') or Path(path).stem, 'thumbnail': task.meta.get('thumbnail') or '',
+            'label': task.meta.get('label') or '', 'finished': int(time.time()),
+        }
+        with self._history_lock:
+            self._history = [record] + [item for item in self._history if item.get('id') != task.id]
+            try:
+                config.save_history(self._history)
+            except OSError:
+                log.exception('Could not save the download history')
 
     @_safe
     def cancel(self, task_id):
@@ -182,6 +222,7 @@ class Api:
             push({'status': 'starting'})
             try:
                 path = downloader.download(task, self._settings['folder'], push)
+                self._remember_download(task, path)
                 push({'status': 'done', 'path': path, 'name': Path(path).name})
             except downloader.DownloadCancelled:
                 push({'status': 'cancelled'})

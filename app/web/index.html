@@ -40,7 +40,10 @@
 
     <!-- 1. Search results / playlist entries -->
     <section class="view" id="viewResults" hidden>
-      <div class="section-head"><h2 id="resultsTitle">Results</h2></div>
+      <div class="section-head">
+        <h2 id="resultsTitle">Results</h2>
+        <button class="link" id="clearResultsBtn" type="button" title="Clear the results and the search box">Clear results</button>
+      </div>
       <ul class="results" id="resultsList"></ul>
     </section>
 
@@ -64,8 +67,18 @@
 
   <section class="downloads" id="downloads" hidden>
     <div class="downloads-head">
-      <h3>Downloads</h3>
-      <button class="link" id="clearDoneBtn" type="button">Clear finished</button>
+      <button class="dl-toggle" id="dlToggle" type="button" title="Minimize the downloads" aria-expanded="true">
+        <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        <h3 id="dlTitle">Downloads</h3>
+        <span class="dl-summary" id="dlSummary"></span>
+      </button>
+      <div class="dl-head-actions">
+        <button class="link" id="clearDoneBtn" type="button">Clear finished</button>
+        <button class="head-btn" id="dlHistoryBtn" type="button" title="Open the download history">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+          <span>History</span>
+        </button>
+      </div>
     </div>
     <ul id="downloadList"></ul>
   </section>

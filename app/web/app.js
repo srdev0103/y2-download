@@ -71,7 +71,10 @@ const looksLikeUrl = (text) => /^(https?:\/\/\S+|([\w-]+\.)+[a-z]{2,}\/\S*)$/i.t
 // viewId null: nothing yet (an empty area under the search box).
 function show(viewId) {
   for (const id of ['viewResults', 'viewVideo']) $(`#${id}`).hidden = id !== viewId;
-  if (viewId !== 'viewVideo') stopMedia($('#videoCard')); // a hidden preview would keep playing
+  if (viewId !== 'viewVideo') {
+    stopMedia($('#videoCard')); // a hidden preview would keep playing
+    setWatching(false);
+  }
   $('#content').scrollTop = 0;
 }
 
@@ -156,6 +159,7 @@ async function onStart(event) {
   const seq = ++requestSeq;
   notice('');
   setBusy(true);
+  showHistory(false);
   if (looksLikeUrl(text)) renderVideoLoading(null);
   else renderResultsLoading(text);
 
@@ -172,6 +176,20 @@ async function onStart(event) {
     state.results = null;
     renderVideo(res.video);
   }
+}
+
+/** Clears the search box and whatever it found, back to the empty start. */
+function clearSearch() {
+  requestSeq++; // a search still running is ignored when it answers
+  setBusy(false);
+  state.results = null;
+  state.video = null;
+  notice('');
+  $('#query').value = '';
+  $('#clearBtn').hidden = true;
+  $('#resultsList').replaceChildren();
+  show(null);
+  $('#query').focus();
 }
 
 function renderResultsLoading(text) {
@@ -232,6 +250,7 @@ async function openVideo(item) {
 }
 
 function renderVideoLoading(item) {
+  setWatching(false);
   $('#backBtn').hidden = !state.results;
   const card = $('#videoCard');
   stopMedia(card);
@@ -269,10 +288,19 @@ function renderVideoLoading(item) {
 
 function renderVideo(video) {
   state.video = video;
+  setWatching(false);
   $('#backBtn').hidden = !state.results;
   renderCard(video);
   renderFormats();
   show('viewVideo');
+}
+
+/** While a preview plays, everything else steps aside: just the player and the way back. */
+function setWatching(on) {
+  document.body.classList.toggle('watching', on);
+  const back = $('#backBtn');
+  back.lastChild.textContent = on && !state.results ? ' Back' : ' Back to results';
+  back.hidden = !(on || state.results);
 }
 
 // The video's picture and title; with src, a player in place of the picture.
@@ -281,6 +309,7 @@ function renderCard(video, src) {
   stopMedia(card);
   card.replaceChildren();
   card.classList.toggle('playing', Boolean(src));
+  setWatching(Boolean(src));
 
   let picture;
   if (src) {
@@ -375,7 +404,7 @@ async function startDownload(option, button) {
   const video = state.video;
   if (!video) return;
   button.disabled = true;
-  const res = await api.download(video.url, option);
+  const res = await api.download(video.url, option, { title: video.title, thumbnail: video.thumbnail || '', label: joinDot(option.label, option.ext) });
   button.disabled = false;
   if (!res.ok) { notice(res.error); return; }
 
@@ -449,15 +478,16 @@ function renderTask(task) {
 
   const indeterminate = ['queued', 'starting', 'processing'].includes(task.status)
     || (task.status === 'downloading' && task.percent == null);
-  row.className = `dl ${task.status}${indeterminate ? ' indeterminate' : ''}`;
-  row.querySelector('.state').textContent = statusText(task);
+  row.className = `dl ${task.status}${indeterminate ? ' indeterminate' : ''}${task.missing ? ' missing' : ''}`;
+  row.querySelector('.state').textContent = task.status === 'done' && task.missing ? 'Moved or deleted' : statusText(task);
   row.querySelector('.state').title = task.status === 'done' ? task.path || '' : '';
   if (task.status === 'downloading' && task.percent != null) {
     row.querySelector('.bar i').style.width = `${task.percent}%`;
   }
+  updateDownloadsHead();
 
   // Rebuild the buttons only when the kind of state changes, so hovering keeps working.
-  const kind = ACTIVE.has(task.status) ? 'active' : task.status;
+  const kind = ACTIVE.has(task.status) ? 'active' : task.status === 'done' && task.missing ? 'missing' : task.status;
   const actions = row.querySelector('.actions');
   if (actions.dataset.kind === kind) return;
   actions.dataset.kind = kind;
@@ -468,7 +498,10 @@ function renderTask(task) {
     actions.append(
       iconButton('play', 'Play', () => openPlayer(task)),
       iconButton('folder', 'Show in folder', () => openPath(api.show_in_folder, task.path)),
+      iconButton('close', 'Remove from the list (the file stays)', () => forgetTask(task)),
     );
+  } else if (kind === 'missing') {
+    actions.append(iconButton('close', 'Remove from the list', () => forgetTask(task)));
   } else {
     actions.append(
       iconButton('retry', 'Try again', () => retry(task)),
@@ -512,7 +545,7 @@ function closePlayer() {
 }
 
 async function retry(task) {
-  const res = await api.download(task.url, task.option);
+  const res = await api.download(task.url, task.option, { title: task.title, thumbnail: task.thumbnail || '', label: task.label || '' });
   if (!res.ok) { notice(res.error); return; }
   removeTask(task.id);
   const fresh = { ...task, id: res.id, status: 'queued', percent: null, error: null, ...earlyUpdates.get(res.id) };
@@ -526,12 +559,62 @@ function removeTask(id) {
   const row = document.querySelector(`.dl[data-id="${id}"]`);
   if (row) row.remove();
   $('#downloads').hidden = state.tasks.size === 0;
+  if (!state.tasks.size) showHistory(false);
+  updateDownloadsHead();
 }
 
-function clearFinished() {
+/** Takes one finished download off the list and out of the history. The file stays. */
+async function forgetTask(task) {
+  if (state.playing === task) closePlayer();
+  removeTask(task.id);
+  const res = await api.remove_history(task.id);
+  if (!res.ok) notice(res.error);
+}
+
+async function clearFinished() {
+  const hadDone = [...state.tasks.values()].some((task) => task.status === 'done');
   for (const task of [...state.tasks.values()]) {
     if (!ACTIVE.has(task.status)) removeTask(task.id);
   }
+  if (hadDone) {
+    const res = await api.clear_history();
+    if (!res.ok) notice(res.error);
+  }
+}
+
+/* ---------- downloads panel: minimize, history view ---------- */
+
+function setDownloadsCollapsed(collapsed) {
+  $('#downloads').classList.toggle('collapsed', collapsed);
+  $('#dlToggle').setAttribute('aria-expanded', String(!collapsed));
+  $('#dlToggle').title = collapsed ? 'Show the downloads' : 'Minimize the downloads';
+  updateDownloadsHead();
+}
+
+/** The history view: the downloads fill the window (the search comes back with Close). */
+function showHistory(on) {
+  document.body.classList.toggle('dl-full', on);
+  if (on) setDownloadsCollapsed(false);
+  $('#dlTitle').textContent = on ? 'Download history' : 'Downloads';
+  const button = $('#dlHistoryBtn');
+  button.title = on ? 'Back to search' : 'Open the download history';
+  button.querySelector('span').textContent = on ? 'Close' : 'History';
+}
+
+/** "2 downloading · 45%" in the header, shown while the list is minimized. */
+function updateDownloadsHead() {
+  const tasks = [...state.tasks.values()];
+  const active = tasks.filter((t) => ACTIVE.has(t.status));
+  const downloading = active.filter((t) => t.status === 'downloading' && t.percent != null);
+  const done = tasks.filter((t) => t.status === 'done').length;
+  const failed = tasks.filter((t) => t.status === 'error').length;
+  const percent = downloading.length ? Math.floor(downloading.reduce((sum, t) => sum + t.percent, 0) / downloading.length) : null;
+  $('#dlSummary').textContent = joinDot(
+    active.length ? `${active.length} downloading` : '',
+    percent != null ? `${percent}%` : '',
+    done ? `${done} done` : '',
+    failed ? `${failed} failed` : '',
+  );
 }
 
 /* ---------- folder & engine ---------- */
@@ -573,23 +656,21 @@ async function init() {
   const query = $('#query');
   $('#searchForm').addEventListener('submit', onStart);
   query.addEventListener('input', () => { $('#clearBtn').hidden = !query.value; });
-  $('#clearBtn').addEventListener('click', () => {
-    query.value = '';
-    $('#clearBtn').hidden = true;
-    query.focus();
-  });
-  $('#backBtn').addEventListener('click', () => {
-    state.video = null;
-    notice('');
-    show('viewResults');
-  });
+  $('#clearBtn').addEventListener('click', clearSearch);
+  $('#clearResultsBtn').addEventListener('click', clearSearch);
+  $('#backBtn').addEventListener('click', goBack);
+  $('#dlToggle').addEventListener('click', () => setDownloadsCollapsed(!$('#downloads').classList.contains('collapsed')));
+  $('#dlHistoryBtn').addEventListener('click', () => showHistory(!document.body.classList.contains('dl-full')));
   for (const tab of document.querySelectorAll('.tab')) {
     tab.addEventListener('click', () => { state.tab = tab.dataset.tab; renderFormats(); });
   }
   $('#playerClose').addEventListener('click', closePlayer);
   $('#playerModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closePlayer(); });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && state.playing) closePlayer();
+    if (e.key !== 'Escape') return;
+    if (state.playing) closePlayer();
+    else if (document.body.classList.contains('watching')) goBack();
+    else if (document.body.classList.contains('dl-full')) showHistory(false);
   });
   $('#playerExternal').addEventListener('click', () => {
     const task = state.playing;
@@ -632,7 +713,35 @@ async function init() {
     if (res.platform === 'linux') $('.shield').hidden = $('.opacity').hidden = true; // not available there
     if (!res.ffmpeg) notice('ffmpeg is missing, so MP3 conversion and HD video will not work.');
   }
+  await loadHistory();
   query.focus();
+}
+
+/** Earlier downloads, kept between runs, in the downloads list. */
+async function loadHistory() {
+  const res = await api.get_history();
+  if (!res.ok) return;
+  for (const item of [...res.items].reverse()) { // oldest first, so the newest ends on top
+    if (state.tasks.has(item.id)) continue;
+    const task = { ...item, status: 'done', fromHistory: true };
+    state.tasks.set(task.id, task);
+    renderTask(task);
+  }
+  // A long history starts minimized, so the search keeps its room.
+  if (res.items.length > 3) setDownloadsCollapsed(true);
+}
+
+/** Back from a preview (or from a video) to the results; without results, to the video's formats. */
+function goBack() {
+  const watching = document.body.classList.contains('watching');
+  notice('');
+  if (watching && !state.results && state.video) {
+    renderCard(state.video); // stop the preview, show the formats again
+    return;
+  }
+  state.video = null;
+  if (state.results) show('viewResults');
+  else show(null);
 }
 
 /* ---------- window opacity ---------- */

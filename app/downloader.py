@@ -384,6 +384,7 @@ class Task:
         self.option = option
         self.cancelled = threading.Event()
         self.partials: set[str] = set()
+        self.meta: dict = {}  # title, thumbnail and label, for the download history
 
 
 def _options_for(option: dict) -> dict:

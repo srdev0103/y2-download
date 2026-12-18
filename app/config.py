@@ -83,6 +83,24 @@ def save_settings(settings: dict) -> None:
     (data_dir() / 'settings.json').write_text(json.dumps(settings, indent=2), encoding='utf-8')
 
 
+# --- download history ----------------------------------------------------------
+
+HISTORY_MAX = 300
+
+
+def load_history() -> list[dict]:
+    """Finished downloads, newest first (kept between runs of the app)."""
+    try:
+        data = json.loads((data_dir() / 'history.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return []
+    return [item for item in data if isinstance(item, dict) and item.get('id') and item.get('path')] if isinstance(data, list) else []
+
+
+def save_history(items: list[dict]) -> None:
+    (data_dir() / 'history.json').write_text(json.dumps(items[:HISTORY_MAX], indent=1), encoding='utf-8')
+
+
 # --- helper programs -----------------------------------------------------------
 
 def _exe(name: str) -> str:
