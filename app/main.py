@@ -64,7 +64,7 @@ def main() -> None:
         js_api=api,
         width=980,
         height=760,
-        min_size=(720, 560),
+        min_size=(400, 440),  # the page fits down to this; drag it smaller to keep it out of the way
         background_color='#F5F6FA',
         text_select=True,
     )

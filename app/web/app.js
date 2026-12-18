@@ -296,11 +296,12 @@ function renderVideo(video) {
   show('viewVideo');
 }
 
-/** While a preview plays, everything else steps aside: just the player and the way back. */
+/** While a preview plays, everything else steps aside: just the player and the way back to its video. */
 function setWatching(on) {
   document.body.classList.toggle('watching', on);
   const back = $('#backBtn');
-  back.lastChild.textContent = on && !state.results ? ' Back' : ' Back to results';
+  back.lastChild.textContent = on ? ' Back to video' : ' Back to results';
+  back.title = on ? 'Stop the preview and go back to this video and its download options' : 'Back to the search results';
   back.hidden = !(on || state.results);
 }
 
@@ -390,6 +391,7 @@ function renderFormats() {
     const button = el('button', 'btn btn-primary btn-sm');
     button.type = 'button';
     button.innerHTML = `${ICONS.download}<span>Download</span>`;
+    button.title = `Download ${joinDot(option.label, option.ext)}`;
     button.addEventListener('click', () => startDownload(option, button));
     action.append(button);
 
@@ -746,12 +748,12 @@ async function loadHistory() {
   if (res.items.length > 3) setDownloadsCollapsed(true);
 }
 
-/** Back from a preview (or from a video) to the results; without results, to the video's formats. */
+/** Back one step: from a preview to the video it came from (its download options), from a video to the results. */
 function goBack() {
   const watching = document.body.classList.contains('watching');
   notice('');
-  if (watching && !state.results && state.video) {
-    renderCard(state.video); // stop the preview, show the formats again
+  if (watching && state.video) {
+    renderCard(state.video); // stop the preview, show the video and its formats again
     return;
   }
   state.video = null;

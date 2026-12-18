@@ -376,7 +376,42 @@ body.watching .preview video { max-height: calc(100vh - 90px); }
   background: var(--surface); color: var(--text); font: inherit; font-size: 12px; cursor: pointer;
 }
 
+/* ---------- smaller windows: everything still fits, and the results keep most of the room ---------- */
 @media (max-width: 760px) {
   .result .thumb { width: 120px; }
   .video-card .thumb { width: 160px; }
+}
+@media (max-width: 600px) {
+  .app { padding: 14px 14px 0; }
+  .topbar { margin-bottom: 12px; }
+  .search { gap: 8px; margin-bottom: 12px; }
+  .search-box { height: 44px; padding-left: 12px; }
+  .btn-start { height: 44px; min-width: 0; padding: 0 18px; }
+  .result { gap: 10px; padding: 7px 10px 7px 7px; }
+  .result .thumb { width: 104px; }
+  .result .btn-soft { display: none; } /* the whole row opens the video */
+  .result .title { font-size: 13.5px; }
+  .video-card { gap: 12px; padding: 10px; }
+  .video-card .thumb { width: 128px; }
+  .video-card h2 { font-size: 15px; }
+  .formats th, .formats td { padding: 8px 10px; }
+  .formats .fps, .formats .codec { display: none; }
+  .formats .btn-sm { width: 34px; padding: 0; } /* just the arrow; the row says what it downloads */
+  .formats .btn-sm span { display: none; }
+  .footer-right { gap: 6px 12px; }
+  .login-text { display: none; }
+  .opacity input { width: 64px; }
+}
+@media (max-height: 640px) {
+  .app { padding-top: 12px; }
+  .topbar { margin-bottom: 10px; }
+  .search { margin-bottom: 10px; }
+  .search-box, .btn-start { height: 42px; }
+  .tabs { margin: 10px 0 8px; }
+  .downloads { max-height: min(30vh, 170px); padding-top: 8px; }
+  .footer { padding: 6px 0 8px; }
+}
+@media (max-height: 500px) {
+  .downloads { max-height: 112px; }
+  .logo { width: 26px; height: 26px; }
 }
