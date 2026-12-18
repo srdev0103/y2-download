@@ -21,6 +21,7 @@ import config
 import downloader
 import engine
 import media
+import menubar
 import opacity
 
 log = logging.getLogger(__name__)
@@ -57,6 +58,7 @@ class Api:
         # Before the window first appears, so no share ever shows it.
         opacity.set_opacity(self._window, self._settings['opacity'], on_ui_thread=True)
         capture.set_hidden(self._window, self._settings['hide_from_capture'], on_ui_thread=True)
+        menubar.install(self._window)
 
     def _reapply_capture(self) -> None:
         """Windows restyles the window when opacity crosses 100%: make sure it is still left out."""

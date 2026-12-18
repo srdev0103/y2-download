@@ -14,6 +14,10 @@ PYTHON=${PYTHON:-python3}
 .venv/bin/pyinstaller --noconfirm --clean y2downloader.spec
 
 APP="dist/Y2.app"
+# No Dock icon: Y2 lives in the menu bar (app/menubar.py).
+if [ "$(/usr/libexec/PlistBuddy -c 'Print :LSUIElement' "$APP/Contents/Info.plist" 2>/dev/null)" != true ]; then
+  echo "LSUIElement is not set in $APP" >&2; exit 1
+fi
 if [ "${CHECK:-0}" = 1 ]; then
   "$APP/Contents/MacOS/Y2" --check
 fi

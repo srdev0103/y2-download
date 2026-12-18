@@ -65,6 +65,24 @@ h1, h2, h3, h4, p { margin: 0; }
 
 /* ---------- header ---------- */
 .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.topbar-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
+/* Green shield: screen sharing leaves the window out. Red: captures show it. */
+.shield-badge {
+  display: inline-grid; place-items: center; flex: none;
+  width: 30px; height: 30px; padding: 0; border-radius: 50%;
+  border: 1px solid rgba(21, 128, 61, .35); background: rgba(21, 128, 61, .10); color: var(--success);
+  cursor: pointer; transition: background .15s, border-color .15s, color .15s;
+}
+.shield-badge svg { width: 16px; height: 16px; }
+.shield-badge .off, .shield-badge.is-off .on { display: none; }
+.shield-badge.is-off .off { display: block; }
+.shield-badge.is-off { border-color: rgba(198, 40, 40, .38); background: var(--danger-soft); color: var(--danger); }
+.shield-badge:hover { filter: brightness(.97); }
+.shield-badge:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+@media (prefers-color-scheme: dark) {
+  .shield-badge { border-color: rgba(74, 222, 128, .35); background: rgba(74, 222, 128, .12); }
+  .shield-badge.is-off { border-color: rgba(248, 113, 113, .4); background: rgba(248, 113, 113, .14); }
+}
 .brand { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
 .logo {
   width: 30px; height: 30px; border-radius: 9px;
@@ -352,8 +370,6 @@ body.watching .preview video { max-height: calc(100vh - 90px); }
 .opacity { display: flex; align-items: center; gap: 8px; white-space: nowrap; cursor: default; }
 .opacity input { width: 84px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .opacity output { min-width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
-.shield { display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
-.shield input { margin: 0; accent-color: var(--accent); cursor: pointer; }
 .login { display: flex; align-items: center; gap: 8px; cursor: default; }
 .login select {
   height: 26px; padding: 0 6px; border: 1px solid var(--border); border-radius: 7px;

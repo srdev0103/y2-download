@@ -16,6 +16,7 @@ engine.activate()  # must run before anything imports yt_dlp
 import webview  # noqa: E402
 
 from api import Api  # noqa: E402
+import menubar  # noqa: E402
 
 
 def check() -> int:
@@ -68,6 +69,7 @@ def main() -> None:
         text_select=True,
     )
     api._attach(window)
+    menubar.hide_from_dock()  # Mac: no Dock icon; the menu bar icon shows or quits Y2
     webview.start(debug=os.environ.get('Y2_DEBUG') == '1')
 
 

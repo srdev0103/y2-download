@@ -16,10 +16,17 @@
       </div>
       <span>Y2</span>
     </div>
+    <div class="topbar-right">
+    <button class="shield-badge" id="shieldBtn" type="button" aria-pressed="true"
+            aria-label="Hidden from screen sharing" title="Hidden from screen sharing, recordings and screenshots. Click to show it.">
+      <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7.5 3v5.5c0 4.6-3.1 8.3-7.5 9.5-4.4-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M8.8 12.2l2.2 2.2 4.3-4.4"/></svg>
+      <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7.5 3v5.5c0 4.6-3.1 8.3-7.5 9.5-4.4-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M12 8v5M12 16.2v.1"/></svg>
+    </button>
     <button class="chip" id="folderBtn" type="button" title="Change download folder">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
       <span id="folderLabel">Downloads</span>
     </button>
+    </div>
   </header>
 
   <form class="search" id="searchForm" autocomplete="off">
@@ -90,10 +97,6 @@
       Opacity
       <input type="range" id="opacityRange" min="30" max="100" step="5" value="100" aria-label="Window opacity">
       <output id="opacityValue" for="opacityRange">100%</output>
-    </label>
-    <label class="shield" title="Screen sharing, recordings and screenshots leave this window out. You still see and use it as usual.">
-      <input type="checkbox" id="shieldChk" checked>
-      Hide from screen sharing
     </label>
     <label class="login" title="Only needed if YouTube asks you to confirm you're not a bot. The app reads your browser's YouTube login cookies; nothing is sent anywhere else.">
       Use login from

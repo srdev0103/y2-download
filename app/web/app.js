@@ -27,6 +27,7 @@ const state = {
   busy: false,
   tasks: new Map(),
   playing: null, // the finished download open in the player window
+  hidden: true,  // the window is left out of screen sharing (the default)
 };
 const earlyUpdates = new Map(); // progress that arrives before api.download() returns
 let api = null;
@@ -683,10 +684,12 @@ async function init() {
   $('#folderBtn').addEventListener('click', chooseFolder);
   $('#clearDoneBtn').addEventListener('click', clearFinished);
   $('#updateBtn').addEventListener('click', updateEngine);
-  $('#shieldChk').addEventListener('change', async (e) => {
-    const res = await api.set_hide_from_capture(e.target.checked);
-    if (!res.ok) { notice(res.error); e.target.checked = !e.target.checked; return; }
-    notice(e.target.checked
+  $('#shieldBtn').addEventListener('click', async () => {
+    const hide = !state.hidden;
+    const res = await api.set_hide_from_capture(hide);
+    if (!res.ok) { notice(res.error); return; }
+    showShield(hide);
+    notice(hide
       ? 'Screen sharing, recordings and screenshots now leave this window out.'
       : 'Screen sharing, recordings and screenshots show this window again.', 'info');
   });
@@ -706,15 +709,27 @@ async function init() {
     $('#engineInfo').textContent = `Engine: yt-dlp ${res.engine}`;
     if (res.platform !== 'mac') $('#cookiesSel option[value="safari"]').remove();
     $('#cookiesSel').value = res.cookies || '';
-    $('#shieldChk').checked = res.hide_from_capture !== false;
+    showShield(res.hide_from_capture !== false);
     if (res.opacity_min) opacityRange.min = res.opacity_min;
     opacityRange.value = res.opacity ?? 100;
     showOpacity(opacityRange.value);
-    if (res.platform === 'linux') $('.shield').hidden = $('.opacity').hidden = true; // not available there
+    if (res.platform === 'linux') $('#shieldBtn').hidden = $('.opacity').hidden = true; // not available there
     if (!res.ffmpeg) notice('ffmpeg is missing, so MP3 conversion and HD video will not work.');
   }
   await loadHistory();
   query.focus();
+}
+
+/** The shield badge: green while screen sharing leaves the window out, red while captures show it. */
+function showShield(hidden) {
+  state.hidden = hidden;
+  const btn = $('#shieldBtn');
+  btn.classList.toggle('is-off', !hidden);
+  btn.setAttribute('aria-pressed', String(hidden));
+  btn.setAttribute('aria-label', hidden ? 'Hidden from screen sharing' : 'Visible to screen sharing');
+  btn.title = hidden
+    ? 'Hidden from screen sharing, recordings and screenshots. Click to show it.'
+    : 'Visible to screen sharing, recordings and screenshots. Click to hide it.';
 }
 
 /** Earlier downloads, kept between runs, in the downloads list. */

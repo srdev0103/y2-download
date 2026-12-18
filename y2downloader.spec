@@ -61,6 +61,8 @@ if sys.platform == 'darwin':
             'CFBundleDisplayName': NAME,
             'NSHighResolutionCapable': True,
             'LSApplicationCategoryType': 'public.app-category.utilities',
+            # No Dock icon: Y2 shows a menu bar icon instead (app/menubar.py).
+            'LSUIElement': True,
             # The UI is served by pywebview from http://127.0.0.1; let WebKit load it.
             'NSAppTransportSecurity': {'NSAllowsLocalNetworking': True},
         },
